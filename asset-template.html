@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maklumat Aset</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#EDEEF0; --panel:#FFFFFF; --ink:#1A1D21; --muted:#6B7280;
+    --line:#E3E6E9; --line-soft:#F0F1F3; --signal:#F2A900;
+    --ok:#1F8A5B; --ok-bg:#E7F4EE;
+    --warn:#B87503; --warn-bg:#FBF0DA;
+    --bad:#C0392B; --bad-bg:#FBEAE8;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body {
+    font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--ink);
+    min-height:100vh; display:flex; align-items:flex-start; justify-content:center;
+    padding:40px 20px; -webkit-font-smoothing:antialiased;
+  }
+  .mono { font-family:'IBM Plex Mono',monospace; }
+
+  .tag {
+    width:100%; max-width:520px; background:var(--panel);
+    border:1px solid var(--line); border-radius:14px; overflow:hidden;
+    box-shadow:0 1px 2px rgba(26,29,33,.04), 0 12px 32px rgba(26,29,33,.08);
+  }
+  .tag__head { position:relative; padding:26px 28px 24px; background:var(--ink); color:#fff; }
+  .tag__head::after {
+    content:""; position:absolute; left:0; right:0; bottom:-1px; height:6px;
+    background-image:radial-gradient(circle at 6px 3px, var(--bg) 3px, transparent 3.5px);
+    background-size:16px 6px; background-repeat:repeat-x;
+  }
+  .eyebrow { font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--signal); font-weight:600; margin-bottom:12px; }
+  .tag__id { font-size:30px; font-weight:600; letter-spacing:-.01em; line-height:1; color:#fff; }
+  .tag__name { margin-top:10px; font-size:15px; color:#B8BDC4; font-weight:400; }
+
+  .tag__body { padding:10px 28px 22px; }
+  .row {
+    display:grid; grid-template-columns:150px 1fr; gap:16px;
+    padding:14px 0; border-bottom:1px solid var(--line-soft); align-items:baseline;
+  }
+  .row:last-child { border-bottom:none; }
+  .row__label { font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); font-weight:500; }
+  .row__value { font-size:14.5px; color:var(--ink); font-weight:500; word-break:break-word; }
+  .row__value.is-empty { color:#B0B5BB; font-weight:400; font-style:italic; }
+
+  .badge {
+    display:inline-flex; align-items:center; gap:7px;
+    padding:4px 11px 4px 9px; border-radius:999px; font-size:13px; font-weight:600;
+  }
+  .badge .dot { width:7px; height:7px; border-radius:50%; background:currentColor; }
+  .badge--ok   { color:var(--ok);   background:var(--ok-bg); }
+  .badge--warn { color:var(--warn); background:var(--warn-bg); }
+  .badge--bad  { color:var(--bad);  background:var(--bad-bg); }
+
+  .tag__foot { padding:14px 28px 20px; border-top:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; }
+  .tag__foot span { font-size:11.5px; color:var(--muted); letter-spacing:.02em; }
+
+  @media (max-width:440px) {
+    body { padding:20px 12px; }
+    .tag__head { padding:22px 20px 20px; }
+    .tag__body { padding:6px 20px 18px; }
+    .tag__foot { padding:12px 20px 16px; }
+    .tag__id { font-size:25px; }
+    .row { grid-template-columns:1fr; gap:4px; }
+  }
+</style>
+</head>
+<body>
+  <main class="tag" id="tag" aria-live="polite"></main>
+
+<script>
+  /* ============================================================
+     CONTOH TERBINA (fallback) — dipapar jika URL tiada data (#).
+     Bila QR sebenar di-scan, data datang dari URL, bukan sini.
+     ============================================================ */
+  const sampleData = {
+    asset_id: "GEN-001",
+    name: "Genset Main",
+    brand: "Cummins",
+    installation_year: 2019,
+    serial_number: "CU98765",
+    due_replacement: 2029
+  };
+
+  /* Susunan & label medan (Bahasa Melayu). */
+  const fields = [
+    { key:"brand",             label:"Jenama" },
+    { key:"installation_year", label:"Tahun Pemasangan" },
+    { key:"serial_number",     label:"No. Siri", mono:true },
+    { key:"due_replacement",   label:"Tahun Ganti", replacement:true }
+  ];
+
+  function esc(s){ return String(s).replace(/[&<>"']/g,c=>({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+
+  /* Baca data dari URL (selepas '#'). QR bawa data ini. */
+  function decodeFromUrl(){
+    const frag = window.location.hash.slice(1);
+    if(!frag) return null;
+    try{
+      let b64 = frag.replace(/-/g,"+").replace(/_/g,"/");
+      while(b64.length % 4) b64 += "=";
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      return JSON.parse(new TextDecoder("utf-8").decode(bytes));
+    }catch(e){ console.error("Gagal baca data QR:",e); return null; }
+  }
+
+  /* Badge warna untuk Tahun Ganti (ikut baki tahun). */
+  function replacementBadge(year){
+    const y = parseInt(year,10);
+    if(isNaN(y)) return `<span class="row__value">${esc(year)}</span>`;
+    const now = new Date().getFullYear();
+    const left = y - now;
+    let cls="badge--ok", note=`${left} tahun lagi`;
+    if(left < 0){ cls="badge--bad"; note="sudah tamat"; }
+    else if(left <= 2){ cls="badge--warn"; note=`${left} tahun lagi`; }
+    return `<span class="badge ${cls}"><span class="dot"></span>${esc(y)} · ${note}</span>`;
+  }
+
+  function render(data){
+    const el = document.getElementById("tag");
+    const id   = data.asset_id || "—";
+    const name = data.name || "";
+
+    const rows = fields.map(f=>{
+      const raw = data[f.key];
+      const has = raw!==undefined && raw!==null && String(raw).trim()!=="";
+      let valHTML;
+      if(f.replacement && has) valHTML = replacementBadge(raw);
+      else {
+        const cls = "row__value" + (has ? (f.mono?" mono":"") : " is-empty");
+        valHTML = `<span class="${cls}">${has?esc(raw):"Tiada maklumat"}</span>`;
+      }
+      return `<div class="row"><div class="row__label">${esc(f.label)}</div><div>${valHTML}</div></div>`;
+    }).join("");
+
+    el.innerHTML = `
+      <div class="tag__head">
+        <div class="eyebrow">Tag Aset</div>
+        <div class="tag__id mono">${esc(id)}</div>
+        ${name?`<div class="tag__name">${esc(name)}</div>`:""}
+      </div>
+      <div class="tag__body">${rows}</div>
+      <div class="tag__foot"><span>Diimbas melalui QR</span><span class="mono">${esc(id)}</span></div>`;
+  }
+
+  render(decodeFromUrl() || sampleData);
+</script>
+</body>
+</html>

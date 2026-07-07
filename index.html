@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ms">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Maklumat Aset</title>
+<title>Asset Information</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -75,8 +75,8 @@
 
 <script>
   /* ============================================================
-     CONTOH TERBINA (fallback) — dipapar jika URL tiada data (#).
-     Bila QR sebenar di-scan, data datang dari URL, bukan sini.
+     BUILT-IN SAMPLE (fallback) — shown when the URL has no data (#).
+     When a real QR is scanned, data comes from the URL, not here.
      ============================================================ */
   const sampleData = {
     asset_id: "GEN-001",
@@ -87,17 +87,17 @@
     due_replacement: 2029
   };
 
-  /* Susunan & label medan (Bahasa Melayu). */
+  /* Field order & labels (must match the desktop app's column names). */
   const fields = [
-    { key:"brand",             label:"Jenama" },
-    { key:"installation_year", label:"Tahun Pemasangan" },
-    { key:"serial_number",     label:"No. Siri", mono:true },
-    { key:"due_replacement",   label:"Tahun Ganti", replacement:true }
+    { key:"brand",             label:"Brand" },
+    { key:"installation_year", label:"Installation Year" },
+    { key:"serial_number",     label:"Serial Number", mono:true },
+    { key:"due_replacement",   label:"Due Replacement", replacement:true }
   ];
 
   function esc(s){ return String(s).replace(/[&<>"']/g,c=>({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
 
-  /* Baca data dari URL (selepas '#'). QR bawa data ini. */
+  /* Read data from the URL (after '#'). The QR carries this. */
   function decodeFromUrl(){
     const frag = window.location.hash.slice(1);
     if(!frag) return null;
@@ -106,18 +106,19 @@
       while(b64.length % 4) b64 += "=";
       const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
       return JSON.parse(new TextDecoder("utf-8").decode(bytes));
-    }catch(e){ console.error("Gagal baca data QR:",e); return null; }
+    }catch(e){ console.error("Failed to read QR data:",e); return null; }
   }
 
-  /* Badge warna untuk Tahun Ganti (ikut baki tahun). */
+  /* Colored badge for Due Replacement (based on years remaining). */
   function replacementBadge(year){
     const y = parseInt(year,10);
     if(isNaN(y)) return `<span class="row__value">${esc(year)}</span>`;
     const now = new Date().getFullYear();
     const left = y - now;
-    let cls="badge--ok", note=`${left} tahun lagi`;
-    if(left < 0){ cls="badge--bad"; note="sudah tamat"; }
-    else if(left <= 2){ cls="badge--warn"; note=`${left} tahun lagi`; }
+    let cls="badge--ok", note=`${left} year${left===1?"":"s"} left`;
+    if(left < 0){ cls="badge--bad"; note="overdue"; }
+    else if(left === 0){ cls="badge--warn"; note="due this year"; }
+    else if(left <= 2){ cls="badge--warn"; note=`${left} year${left===1?"":"s"} left`; }
     return `<span class="badge ${cls}"><span class="dot"></span>${esc(y)} · ${note}</span>`;
   }
 
@@ -133,19 +134,19 @@
       if(f.replacement && has) valHTML = replacementBadge(raw);
       else {
         const cls = "row__value" + (has ? (f.mono?" mono":"") : " is-empty");
-        valHTML = `<span class="${cls}">${has?esc(raw):"Tiada maklumat"}</span>`;
+        valHTML = `<span class="${cls}">${has?esc(raw):"No information"}</span>`;
       }
       return `<div class="row"><div class="row__label">${esc(f.label)}</div><div>${valHTML}</div></div>`;
     }).join("");
 
     el.innerHTML = `
       <div class="tag__head">
-        <div class="eyebrow">Tag Aset</div>
+        <div class="eyebrow">Asset Tag</div>
         <div class="tag__id mono">${esc(id)}</div>
         ${name?`<div class="tag__name">${esc(name)}</div>`:""}
       </div>
       <div class="tag__body">${rows}</div>
-      <div class="tag__foot"><span>Diimbas melalui QR</span><span class="mono">${esc(id)}</span></div>`;
+      <div class="tag__foot"><span>Scanned via QR</span><span class="mono">${esc(id)}</span></div>`;
   }
 
   render(decodeFromUrl() || sampleData);
